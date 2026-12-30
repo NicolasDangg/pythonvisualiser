@@ -3,6 +3,13 @@
 A small, pythontutor-style stepper for your own Python code, with Mermaid diagrams for data structures.
 It has no dependencies: the server and tracer use only the standard library, and Mermaid loads from a CDN.
 
+## For VinUni interviewers
+
+- Live site: [pythonvisualiser.vercel.app](https://pythonvisualiser.vercel.app)
+- Guest password: `VINUNICECS26`
+
+The guest password works until **6 January 2027** (end of day, Vietnam time), then stops working by itself.
+
 ```bash
 python3 server.py              # → http://127.0.0.1:8000
 python3 server.py my_bst.py    # preload a file

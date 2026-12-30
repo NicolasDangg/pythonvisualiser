@@ -18,7 +18,16 @@ function validSession(token) {
 }
 
 // Compare digests so the check takes the same time whatever the input length.
-const passwordMatches = input => timingSafeEqual(hmac(input).digest(), hmac(process.env.APP_PASSWORD).digest());
+const passwordMatches = (input, password = process.env.APP_PASSWORD) =>
+  timingSafeEqual(hmac(input).digest(), hmac(password).digest());
+
+// Temporary guest access: a second password (GUEST_PASSWORD) that only works until GUEST_UNTIL
+// (an ISO date-time, e.g. 2027-01-06T23:59:59+07:00). Guest sessions use the normal cookie format
+// but expire at GUEST_UNTIL, so api/run.py needs no change. Remove either env var to stop new guest logins.
+function guestUntil() {
+  const until = Date.parse(process.env.GUEST_UNTIL || '');
+  return process.env.GUEST_PASSWORD && Number.isFinite(until) ? Math.floor(until / 1000) : null;
+}
 
 function readCookie(request) {
   for (const part of (request.headers.get('cookie') || '').split(/;\s*/)) {
@@ -59,9 +68,16 @@ export default async function proxy(request) {
   if (url.pathname === '/login') {
     if (request.method !== 'POST') return loginPage();
     const form = await request.formData();
-    if (!passwordMatches(String(form.get('password') || ''))) return loginPage('Wrong password.', 401);
-    const exp = Math.floor(Date.now() / 1000) + MAX_AGE;
-    return new Response(null, { status: 303, headers: { Location: '/', 'Set-Cookie': cookie(`${exp}.${sign(exp)}`, MAX_AGE) } });
+    const input = String(form.get('password') || '');
+    const now = Math.floor(Date.now() / 1000);
+    let exp = now + MAX_AGE;
+    if (!passwordMatches(input)) {
+      const until = guestUntil();
+      if (until === null || !passwordMatches(input, process.env.GUEST_PASSWORD)) return loginPage('Wrong password.', 401);
+      if (now >= until) return loginPage('This guest password has expired.', 403);
+      exp = Math.min(exp, until);
+    }
+    return new Response(null, { status: 303, headers: { Location: '/', 'Set-Cookie': cookie(`${exp}.${sign(exp)}`, exp - now) } });
   }
 
   if (url.pathname === '/logout') {
